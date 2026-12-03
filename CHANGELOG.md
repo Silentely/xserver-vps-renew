@@ -2,6 +2,10 @@
 
 ## [Unreleased]
 
+### 迭代（2026-12-03）
+- **定时续期检查新增随机抖动**：固定 cron 触发后随机等待 0–`RENEW_DELAY_MAX_MINUTES` 分钟（默认 30，设为 0 关闭）再真正访问，避免每天在同一时刻产生完全可预测的请求行为。延时在生成的 `cron-run.sh` 中执行，仅作用于定时触发；容器启动后的首次检查与手动 `--once` 显式传 `--no-delay` 跳过，失败重试也不会重复延时。`.env.example` / README / CLAUDE.md 同步新增变量说明；`env-whitelist` 测试将 `RENEW_DELAY_MAX_MINUTES` 登记为 entrypoint 专用配置（主脚本不读取）
+- 验证：`pnpm test` 36 文件 / 629 用例全绿（新增 7 用例：默认值 30 分钟、`0` 关闭、非法值忽略、`--no-delay` 跳过、延时范围与执行顺序）；`bash -n entrypoint.sh` 通过
+
 ### 迭代（2026-10-22）
 - **官方维护智能降级：补充连接层故障交叉验证**：登录页导航出现 `ERR_TIMED_OUT / ERR_CONNECTION_TIMED_OUT / ERR_CONNECTION_REFUSED / ERR_NAME_NOT_RESOLVED` 时视为「疑似维护」，用主脚本网络栈探测官方主站维护公告（`MAINTENANCE_PROBE_URL`，默认 `www.xserver.ne.jp`）——主站可达且页面含维护关键词 → 升级为确认维护，走 MaintenanceError 分流（当日已续期静默跳过 / 未续期发维护提醒，同日去重）；主站也不可达或无公告 → 本机/代理网络问题，走原「超时/网络」失败与重试。交叉验证失败不吞真实故障（仅「主站可达 + 明确公告」同时满足才降级）。`MaintenanceError` 支持字符串 status（连接层经主站确认）；维护提醒按 `statusLabel` 展示「HTTP 503 / 连接层故障」。新增 `MAINTENANCE_PROBE_URL`、`MAINTENANCE_PROBE_TIMEOUT_MS`（默认 10000）；`.env.example` / README / RUNBOOK 同步
 - 验证：`npm test` 35 文件 / 620 用例全绿（新增连接层判定、交叉验证、navigate 拦截 9 用例；既有 ERR_TIMED_OUT 重试用例已 mock 主站探测保持确定）
@@ -70,7 +74,7 @@
 - **截图按需写入**：`turnstile-flow` 求解前后截图仅在 `LOG_LEVEL=debug` 时落盘（新增 `SAVE_TURNSTILE_SCREENSHOTS=true` 可强制开启），避免默认级别下每轮运行向 `/tmp` 累积无用截图（新增 3 用例）
 - **`page.close` 异常防御**：新增 `page-utils.safeClosePage`，skip/success 路径 close 抛错仅记 warn 不中断——防止「已跳过/已成功 + 失败」双通知误报（close 失败由 finally 中 `browser.close` 兜底回收；新增 4 用例）
 - **自然通过降级立即点击**：`waitForTurnstileToken` 首次点击立即触发（原前 10 秒纯轮询空等），后续仍按 10 秒间隔重试；`clickFn` 可注入便于单测（新增 3 用例）
-- **VPS 行解析纯函数化**：`checkRenewalNeeded` 内联 40+ 行单元格解析收敛为 `renewal-logic.extractVpsInfoFromCellTexts`（页面端仅提取文本，解析在 Node 端完成），清理未用参数（新增 6 用例）
+- **VPS 行解析纯函数化**：`checkRenewalNeeded` 内联 40+ 行单元格解析收敛为 `renewal-logic.extractVpsInfoFromCellTexts`（页面端仅提取文本，解析在 Node 端完成），清理未用参数（新增 7 用例）
 - **日志降噪**：skip 路径 `pushStep` 与 `logText` 去重（相同文案只输出一条，总耗时由流程结束行统一输出）；验证码提交后「当前页面 URL」降噪为 debug（轮询结果行已含同信息）
 - **人工确认通知友好度**：`buildManualConfirmNotifyMessage` 同时给出 Docker 与本地 Node 两种重跑命令，适配非容器部署用户
 - **用户脚本策略对齐**：`xserver-renews.js` Turnstile 超时不再强制提交（必然「認証に失敗」），改为提示手动完成人机验证，与主脚本「未通过禁止提交」一致

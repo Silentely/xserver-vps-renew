@@ -257,6 +257,7 @@ export TZ="${TZ:-Asia/Tokyo}"
 # 不向 --once 子进程导出 CRON_SCHEDULE 作为模式开关；调用处显式 CRON_SCHEDULE=""（#7）
 # 仅展示用：透传真实调度表达式，供通知「下次执行」按 cron 间隔估算，不作模式开关（#10）
 export CRON_SCHEDULE_DISPLAY="${CRON_SCHEDULE:-}"
+export RENEW_DELAY_MAX_MINUTES="${RENEW_DELAY_MAX_MINUTES:-30}"
 export RENEWAL_STATUS_FILE="${RENEWAL_STATUS_FILE:-}"
 export ALERT_AFTER_FAILURES="${ALERT_AFTER_FAILURES:-}"
 export ENABLE_DIAGNOSTICS="${ENABLE_DIAGNOSTICS:-}"
@@ -272,6 +273,31 @@ export SAVE_CAPTCHA_DATASET="${SAVE_CAPTCHA_DATASET:-}"
 export CAPTCHA_DATASET_DIR="${CAPTCHA_DATASET_DIR:-}"
 
 echo "$LOG_PREFIX ====== 定时任务触发 $(ts) ======"
+
+# ============================================================
+# 随机延时（固定 cron 触发后 0–N 分钟再访问）
+# 固定时刻触发会让访问行为每天完全可预测；在触发后随机等待
+# 0–RENEW_DELAY_MAX_MINUTES 分钟再访问，降低时间特征。
+# 仅定时触发生效；容器启动后的首次检查与手动 --once 传 --no-delay 跳过。
+# ============================================================
+if [ "${1:-}" != "--no-delay" ]; then
+    case "$RENEW_DELAY_MAX_MINUTES" in
+        ''|*[!0-9]*)
+            echo "$LOG_PREFIX ⚠️ RENEW_DELAY_MAX_MINUTES 非非负整数，忽略随机延时: $RENEW_DELAY_MAX_MINUTES"
+            ;;
+        *)
+            if [ "$RENEW_DELAY_MAX_MINUTES" -gt 0 ]; then
+                # 10# 前缀强制十进制，避免 "08" 等被算术展开当成非法八进制
+                MAX_DELAY_SECONDS=$((10#$RENEW_DELAY_MAX_MINUTES * 60))
+                # $RANDOM 为 bash 内建（0–32767），拼接两次扩大取值范围，避免依赖 od/shuf
+                RANDOM_UINT=$(( (RANDOM << 15) | RANDOM ))
+                DELAY_SECONDS=$((RANDOM_UINT % (MAX_DELAY_SECONDS + 1)))
+                echo "$LOG_PREFIX ⏳ 随机延时 ${DELAY_SECONDS} 秒后执行（0–${RENEW_DELAY_MAX_MINUTES} 分钟随机）"
+                sleep "$DELAY_SECONDS"
+            fi
+            ;;
+    esac
+fi
 
 MAX_RETRIES=3
 for i in $(seq 1 $MAX_RETRIES); do
@@ -318,7 +344,8 @@ CRONSCRIPT
     MAX_RETRIES=3
 
     while [ $RETRY_COUNT -lt $MAX_RETRIES ]; do
-        if /app/cron-run.sh; then
+        # --no-delay：容器刚启动，无需再随机等待；失败重试也不应重复延时
+        if /app/cron-run.sh --no-delay; then
             echo "$LOG_PREFIX ✅ 首次检查成功，进入定时模式"
             break
         else

@@ -32,7 +32,7 @@ const INTENTIONALLY_UNEXPORTED = new Set(['CRON_SCHEDULE']);
 const INTERNAL_ONLY = new Set(['CRON_SCHEDULE_DISPLAY']);
 
 // 由 entrypoint.sh / diagnostics.sh 读取、主脚本不读取的变量（预期例外）
-const READ_BY_ENTRYPOINT_ONLY = new Set(['ENABLE_DIAGNOSTICS']);
+const READ_BY_ENTRYPOINT_ONLY = new Set(['ENABLE_DIAGNOSTICS', 'RENEW_DELAY_MAX_MINUTES']);
 
 describe('cron-run.sh 环境变量白名单同步（entrypoint ↔ 主脚本 ↔ .env.example）', () => {
   it('主脚本读取的每个环境变量都应在白名单中（防定时模式配置丢失）', () => {
