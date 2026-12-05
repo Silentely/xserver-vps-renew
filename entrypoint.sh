@@ -279,20 +279,48 @@ echo "$LOG_PREFIX ====== 定时任务触发 $(ts) ======"
 # 固定时刻触发会让访问行为每天完全可预测；在触发后随机等待
 # 0–RENEW_DELAY_MAX_MINUTES 分钟再访问，降低时间特征。
 # 仅定时触发生效；容器启动后的首次检查与手动 --once 传 --no-delay 跳过。
+#
+# 两道安全钳制（防「配大了反而更危险」）：
+#   1) 硬上限 120 分钟——12h 续期窗口内最后一次触发（默认 20:27 JST）延时
+#      120 分钟后仍留 ~1.5h 重试余量；再大就会把尝试推近/推过到期时刻（24:00）
+#   2) 不超过下一次调度触发（等间隔 "*/N" 调度可解析），预留 5 分钟保护带，
+#      避免延时越过下一次触发导致两个 run 反序/重叠
 # ============================================================
+DELAY_HARD_CAP_MINUTES=120
 if [ "${1:-}" != "--no-delay" ]; then
     case "$RENEW_DELAY_MAX_MINUTES" in
         ''|*[!0-9]*)
             echo "$LOG_PREFIX ⚠️ RENEW_DELAY_MAX_MINUTES 非非负整数，忽略随机延时: $RENEW_DELAY_MAX_MINUTES"
             ;;
         *)
-            if [ "$RENEW_DELAY_MAX_MINUTES" -gt 0 ]; then
-                # 10# 前缀强制十进制，避免 "08" 等被算术展开当成非法八进制
-                MAX_DELAY_SECONDS=$((10#$RENEW_DELAY_MAX_MINUTES * 60))
+            # 10# 前缀强制十进制，避免 "08" 等被算术展开当成非法八进制
+            DELAY_MAX_MINUTES=$((10#$RENEW_DELAY_MAX_MINUTES))
+
+            # 钳制 1：硬上限（受 12h 续期窗口约束）
+            if [ "$DELAY_MAX_MINUTES" -gt "$DELAY_HARD_CAP_MINUTES" ]; then
+                echo "$LOG_PREFIX ⚠️ RENEW_DELAY_MAX_MINUTES=${RENEW_DELAY_MAX_MINUTES} 超过安全上限 ${DELAY_HARD_CAP_MINUTES} 分钟（受 12h 续期窗口约束），已收紧为 ${DELAY_HARD_CAP_MINUTES}"
+                DELAY_MAX_MINUTES=$DELAY_HARD_CAP_MINUTES
+            fi
+
+            # 钳制 2：不超过下一次调度触发（仅等间隔 "*/N" 可解析）
+            CRON_HOUR_FIELD=$(echo "${CRON_SCHEDULE_DISPLAY:-}" | awk '{print $2}')
+            if [[ "$CRON_HOUR_FIELD" =~ ^\*/([0-9]+)$ ]]; then
+                DELAY_INTERVAL_SECONDS=$(( BASH_REMATCH[1] * 3600 - 300 ))
+                if [ "$DELAY_INTERVAL_SECONDS" -lt 0 ]; then
+                    DELAY_INTERVAL_SECONDS=0
+                fi
+                if [ "$((DELAY_MAX_MINUTES * 60))" -gt "$DELAY_INTERVAL_SECONDS" ]; then
+                    echo "$LOG_PREFIX ⚠️ 随机延时上限受调度间隔约束（每 ${BASH_REMATCH[1]} 小时、预留 5 分钟），已由 ${DELAY_MAX_MINUTES} 分钟收紧为 $((DELAY_INTERVAL_SECONDS / 60)) 分钟"
+                    DELAY_MAX_MINUTES=$((DELAY_INTERVAL_SECONDS / 60))
+                fi
+            fi
+
+            if [ "$DELAY_MAX_MINUTES" -gt 0 ]; then
+                MAX_DELAY_SECONDS=$((DELAY_MAX_MINUTES * 60))
                 # $RANDOM 为 bash 内建（0–32767），拼接两次扩大取值范围，避免依赖 od/shuf
                 RANDOM_UINT=$(( (RANDOM << 15) | RANDOM ))
                 DELAY_SECONDS=$((RANDOM_UINT % (MAX_DELAY_SECONDS + 1)))
-                echo "$LOG_PREFIX ⏳ 随机延时 ${DELAY_SECONDS} 秒后执行（0–${RENEW_DELAY_MAX_MINUTES} 分钟随机）"
+                echo "$LOG_PREFIX ⏳ 随机延时 ${DELAY_SECONDS} 秒后执行（0–${DELAY_MAX_MINUTES} 分钟随机）"
                 sleep "$DELAY_SECONDS"
             fi
             ;;

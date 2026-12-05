@@ -6,6 +6,7 @@
 
 | 日期 | 变更内容 |
 |------|----------|
+| 2026-12-05 | 定时随机延时加两道安全钳制：① 硬上限 120 分钟（12h 续期窗口内最后一次触发 20:27 延时 120 分钟后仍留 ~1.5h 重试余量，超过则收紧并告警）；② 不超过下一次调度触发（等间隔 `*/N` 可解析，预留 5 分钟保护带；非等间隔如每日固定时刻不套用），防止延时越过下次触发导致 run 反序/重叠；新增 4 用例 |
 | 2026-12-03 | 定时续期检查新增随机抖动：cron 触发后随机等待 0–`RENEW_DELAY_MAX_MINUTES`（默认 30）分钟再访问，降低固定时刻行为特征；容器启动首次检查与手动 `--once` 传 `--no-delay` 跳过；新增 env-whitelist 例外与环境变量文档，cron-run 延时逻辑纳入测试 |
 | 2026-10-01 | Dependabot 告警 #20（medium）`brace-expansion` CVE-2026-102277 处置：overrides 1.1.20→1.1.21（1.x 线，API 与依赖集不变），本地 trivy medium 级 A/B 验证旧树命中、新树 0 命中 |
 | 2026-10-01 | CI：修复镜像构建 Trivy 门禁失败（HIGH×8）——Node `brace-expansion` CVE-2026-102276/102278 overrides 1.1.18→1.1.20；Debian `libexpat1` 6 个 HIGH 已核对 security 索引与 pool 仅到 u3（修复 u4 未入库、apt 无从升），按规范记入 `.trivyignore`（本地 trivy A/B 验证新锁 0 HIGH / 忽略项逐一核对） |
@@ -97,7 +98,7 @@ xserver-vps-renew/
 ├── README.md / CHANGELOG.md / RUNBOOK.md
 ├── .github/workflows/          # CI/CD
 │   └── docker-publish.yml
-└── __tests__/unit/             # 单元测试（36 个文件，629 个用例）
+└── __tests__/unit/             # 单元测试（36 个文件，632 个用例）
     ├── buildTurnstileTask.test.mjs
     ├── captcha.recognize.test.mjs
     ├── captcha.sample.test.mjs
@@ -262,7 +263,7 @@ npm run test:watch
 | `CHROME_USER_DATA` | Chrome 用户数据目录 | `/data/chrome-profile` |
 | `TZ` | 时区 | `Asia/Tokyo` |
 | `CRON_SCHEDULE` | Cron 定时表达式（设置后启用定时模式；compose 默认 `27 */4 * * *`，每 4h 错峰 27 分，适配 12h 续期窗口） | 无（单次模式） |
-| `RENEW_DELAY_MAX_MINUTES` | 定时触发后随机等待上限（分钟，`0` 关闭）；启动首次检查与手动 `--once` 不延时 | `30` |
+| `RENEW_DELAY_MAX_MINUTES` | 定时触发后随机等待上限（分钟，`0` 关闭）；安全钳制：硬上限 120 分钟、且不超过下一次触发（等间隔调度）；启动首次检查与手动 `--once` 不延时 | `30` |
 | `ENABLE_DIAGNOSTICS` | 启用容器环境诊断（true/false） | 无 |
 | `RENEWAL_STATUS_FILE` | 续期记录持久化文件路径 | `/data/chrome-profile/renewal-status.json` |
 | `ALERT_AFTER_FAILURES` | 连续失败达到此次值时触发告警升级 | `3` |
@@ -324,14 +325,14 @@ npm run test:watch
 
 - **框架**：Vitest + v8 覆盖率
 - **覆盖范围**：`src/**/*.mjs` + `xserver-vps-renew.mjs`
-- **已测试模块**（36 个测试文件，629 个用例）：
+- **已测试模块**（36 个测试文件，632 个用例）：
   - `src/captcha.mjs` — `normalizeCaptchaCode`（含边界）、`convertHiraganaToNumber`、`recognizeCaptcha` / `recognizeCaptchaWithKerasAPI`
   - `src/turnstile.mjs` — `listTurnstileProviders` / failover、`getTurnstileProvider`（含 AntiCaptcha/YesCaptcha）、`buildTurnstileTask`、`buildCreateTaskPayload`、`solveTurnstileViaAPI`、`solveTurnstileWithFailover`、`injectTurnstileToken`、`extractTurnstileParams` / `readTurnstileWidgetParams`（属性名双名兼容）
   - `src/page-utils.mjs` — `waitForNav`（成功/失败/默认 logger）、`getText`、`getBodyText`（含 evaluate 异常容错）、`waitForSelectorSoft`（软等待替代固定 sleep）
   - `src/panel-flow.mjs` — `waitForSubmissionResult`（提交后轮询成功信号提前返回 / 未命中等待至超时 / 失败同样等待避免过早误判 / 默认 logger）、`resolveSubmissionPollIntervalMs`（10s/30s 自适应退避）
   - `src/turnstile-flow.mjs`（部分） — `waitForTurnstileToken`（降级模式立即点击 / 10s 间隔重试）、`injectTurnstileTokenWithRetry`（frame 脱离重试）、`getTurnstileToken`（读取失败降 debug 并回退空串）
   - `diagnostics.sh` — `check_status_file_writability`（状态文件目录/文件可写性四态探测，bash 运行时求值真实函数）
-  - `entrypoint.sh`（cron-run 段） — `RENEW_DELAY_MAX_MINUTES` 定时随机延时（默认值 / `0` 关闭 / 非法值忽略 / `--no-delay` 跳过 / 延时范围与执行顺序，真实执行 heredoc 生成的 cron-run.sh）
+  - `entrypoint.sh`（cron-run 段） — `RENEW_DELAY_MAX_MINUTES` 定时随机延时（默认值 / `0` 关闭 / 非法值忽略 / `--no-delay` 跳过 / 前导零 / 延时范围与执行顺序 / 硬上限 120 分钟钳制 / 等间隔调度收紧到「距下次触发 − 5 分钟」/ 非等间隔不套用，真实执行 heredoc 生成的 cron-run.sh）
   - `src/renewal-status.mjs` — `readRenewalStatus`（含 logger 注入 + successStreak 解析/旧格式回退）、`writeRenewalStatus`、`buildRenewalRecord`、`countConsecutiveFailures`、`countConsecutiveSuccesses`、`nextSuccessStreak`（成功 +1 / 失败清零 / 跳过不变）、`getRenewalStatus`、跨 30 条记录窗口连续成功不再封顶回归用例
   - `src/renewal-logic.mjs` — 到期判定（含 24h/12h 规则与时分解析）、URL 构建、提交结果、到期日提取
   - `src/notify.mjs` — 通知文案（成功/跳过/失败 + 过程摘要 + 连续成功）、失败分类与处置建议、下次执行估算、详情模式解析、消息截断、`parseTelegramSendResult`（200+ok:false 逻辑错误识别）

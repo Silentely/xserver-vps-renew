@@ -45,13 +45,15 @@ function makeHarness() {
   return { root, app, bin, script, sleepLog };
 }
 
-function runScheduled(harness, { args = [], maxMinutes = 30, omitMax = false } = {}) {
+function runScheduled(harness, { args = [], maxMinutes = 30, omitMax = false, cronSchedule = null } = {}) {
   const env = {
     PATH: `${harness.bin}:/usr/bin:/bin`,
     HOME: harness.root,
     TZ: 'Asia/Tokyo',
   };
   if (!omitMax) env.RENEW_DELAY_MAX_MINUTES = String(maxMinutes);
+  // cron-run.sh 会 export CRON_SCHEDULE_DISPLAY="${CRON_SCHEDULE:-}"，据此推导调度间隔
+  if (cronSchedule !== null) env.CRON_SCHEDULE = cronSchedule;
 
   return spawnSync('bash', [harness.script, ...args], {
     encoding: 'utf8',
@@ -139,5 +141,39 @@ describe('定时续期随机抖动（RENEW_DELAY_MAX_MINUTES）', () => {
     expect(readSleeps(harness)).toEqual([]);
     expect(result.stdout).toContain('非非负整数');
     expect(result.stdout).toContain('mock-entrypoint');
+  });
+
+  it('超过硬上限被收紧为 120 分钟并告警（12h 续期窗口保护）', () => {
+    const harness = makeHarness();
+    const result = runScheduled(harness, { maxMinutes: 300 });
+
+    expect(result.status, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`).toBe(0);
+    const sleeps = readSleeps(harness);
+    expect(sleeps).toHaveLength(1);
+    expect(Number(sleeps[0])).toBeLessThanOrEqual(120 * 60);
+    expect(result.stdout).toContain('超过安全上限 120 分钟');
+  });
+
+  it('等间隔调度（*/1）把延时上限收紧到「距下次触发 - 5 分钟」以内', () => {
+    const harness = makeHarness();
+    const result = runScheduled(harness, { maxMinutes: 120, cronSchedule: '0 */1 * * *' });
+
+    expect(result.status, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`).toBe(0);
+    const sleeps = readSleeps(harness);
+    expect(sleeps).toHaveLength(1);
+    // 1 小时 - 5 分钟保护带 = 3300 秒
+    expect(Number(sleeps[0])).toBeLessThanOrEqual(3300);
+    expect(result.stdout).toContain('调度间隔约束');
+  });
+
+  it('非等间隔调度（每日固定时刻）不套用间隔约束，仅保留硬上限', () => {
+    const harness = makeHarness();
+    const result = runScheduled(harness, { maxMinutes: 120, cronSchedule: '0 8 * * *' });
+
+    expect(result.status, `stdout:\n${result.stdout}\nstderr:\n${result.stderr}`).toBe(0);
+    const sleeps = readSleeps(harness);
+    expect(sleeps).toHaveLength(1);
+    expect(Number(sleeps[0])).toBeLessThanOrEqual(120 * 60);
+    expect(result.stdout).not.toContain('调度间隔约束');
   });
 });
