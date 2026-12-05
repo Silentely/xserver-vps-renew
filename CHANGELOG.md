@@ -3,6 +3,8 @@
 ## [Unreleased]
 
 ### 修复（2026-12-05）
+- **依赖安全 overrides 迁移至 `pnpm-workspace.yaml`（解除 pnpm v12 升级阻塞）**：pnpm v12 起不再读取 `package.json` 的 `pnpm` 字段，PR #48（pnpm 10.34.9 → 12.26.0）因此静默丢弃全部 4 个安全 override，`brace-expansion` 回落到 1.1.22、`deepmerge` 升到受 CVE-2026-93753 影响的 4.3.1，被 `dependency-security.test.mjs` 拦截。实测 pnpm 12 仅从 `pnpm-workspace.yaml` 读取 overrides，而 pnpm 10 两处并存时以 `package.json` 优先（会造成「看版本决定谁生效」的歧义），故收敛为单一来源：overrides 整体迁入 `pnpm-workspace.yaml`，`package.json` 的 `pnpm` 字段移除。旧锁在 pnpm 10 下重新解析后 `pnpm-lock.yaml` 字节级不变（4 个锁定版本保持 1.1.21 / 4.1.2 / 6.0.2 / 3.2.6）
+- 验证：新增「安全 overrides 单一来源」守卫用例；`pnpm test` 36 文件 / 633 用例全绿；pnpm 10 重新生成锁文件 `diff` 为空；以 pnpm 12 在临时目录验证 `pnpm-workspace.yaml` 的 `overrides` 生效（brace-expansion 锁在 1.1.21）
 - **CI：修复镜像 Trivy 门禁（libtiff6 HIGH ×2，CVE-2026-12912 / CVE-2026-52490）**：`libtiff6` 随 Chrome 依赖链引入，安全修复版 `4.5.0-6+deb12u5` 已于 2026-12-03 23:11 UTC 进入 bookworm-security（已核对 security-tracker 与 deb.debian.org 的 u5 包）。失败根因不是「Debian 未修」，而是 GHA 构建缓存（`cache-from: type=gha`）复用了旧的 apt 层，使镜像停留在 `u4`：Dockerfile 末尾 `apt-get install --only-upgrade` 追加 `libtiff6`，既显式拉起安全版又让该 RUN 文本变化以击穿层缓存
 - 影响说明：`Build and push` 位于 Trivy 扫描之前，故门禁变红时 `latest` / `sha-*` 已发布（本次镜像为含随机延时钳制的新版本，仅安全扫描未过）；本修复推送后由新一轮构建产出 u5 镜像
 - 验证：`libtiff6_4.5.0-6+deb12u5_amd64.deb` 的 `Last-Modified` = 2026-12-03 23:11 UTC（早于失败构建 2026-12-05 04:14 UTC 约 29 小时）；security-tracker 显示 bookworm(security) 已为 u5；待 CI 重建后由 Trivy 复核

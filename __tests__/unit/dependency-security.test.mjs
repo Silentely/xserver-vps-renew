@@ -32,21 +32,32 @@ describe('依赖安全回归', () => {
 
   it('deepmerge 固定在 CVE-2026-93753 影响范围之外的兼容版本', () => {
     const lockfile = readFileSync(join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
-    const lockedVersions = [
-      ...lockfile.matchAll(/^ {2}'?deepmerge@([^():\s]+)(?:\([^)]*\))?'?:/gm),
-    ].map((match) => match[1]);
+    const lockedVersions = [...lockfile.matchAll(/^ {2}'?deepmerge@([^():\s]+)(?:\([^)]*\))?'?:/gm)].map(
+      (match) => match[1],
+    );
 
     expect(lockedVersions.length).toBeGreaterThan(0);
     expect(lockedVersions.every((version) => version === '4.1.2')).toBe(true);
   });
 
+  it('安全 overrides 单一来源在 pnpm-workspace.yaml（pnpm 12 不再读 package.json 的 pnpm 字段）', () => {
+    const pkg = JSON.parse(readFileSync(join(REPO_ROOT, 'package.json'), 'utf8'));
+    const workspace = readFileSync(join(REPO_ROOT, 'pnpm-workspace.yaml'), 'utf8');
+
+    // package.json 的 pnpm 字段在 pnpm 12 会被整段忽略，两处并存会造成版本相关的歧义
+    expect(pkg.pnpm?.overrides).toBeUndefined();
+
+    const overridesBlock = workspace.match(/^overrides:\n((?: {2}\S.*\n)+)/m);
+    expect(overridesBlock, 'pnpm-workspace.yaml 应包含 overrides 段').toBeTruthy();
+    expect(overridesBlock[1]).toContain('brace-expansion: 1.1.21');
+    expect(overridesBlock[1]).toContain('deepmerge: 4.1.2');
+    expect(overridesBlock[1]).toContain('nanoid: 6.0.2');
+    expect(overridesBlock[1]).toContain("'@puppeteer/browsers': 3.2.6");
+  });
+
   it('Renovate 不会覆盖 deepmerge 的安全版本锁定', () => {
-    const renovate = JSON.parse(
-      readFileSync(join(REPO_ROOT, 'renovate.json'), 'utf8'),
-    );
-    const deepmergeRule = renovate.packageRules.find((rule) =>
-      rule.matchPackageNames?.includes('deepmerge'),
-    );
+    const renovate = JSON.parse(readFileSync(join(REPO_ROOT, 'renovate.json'), 'utf8'));
+    const deepmergeRule = renovate.packageRules.find((rule) => rule.matchPackageNames?.includes('deepmerge'));
 
     expect(deepmergeRule?.enabled).toBe(false);
   });
