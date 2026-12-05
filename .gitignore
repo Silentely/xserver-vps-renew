@@ -69,3 +69,4 @@ coverage.xml
 /dist/
 playwright-report/
 test-results/
+.bce-tool/
