@@ -14,6 +14,9 @@ LABEL description="Xserver VPS 自动续期 - Puppeteer Stealth"
 
 # 安装 Chrome、Xvfb、cron 及依赖
 # 装完后 upgrade：吃掉 curl/mesa/libxfont2 等安全补丁，避免 Trivy HIGH/CRITICAL 门禁失败
+# 末尾 --only-upgrade 显式点名 libtiff6：它随 Chrome 依赖链引入，安全修复版
+# （4.5.0-6+deb12u5，CVE-2026-12912 / CVE-2026-52490）需在此层被拉起；
+# 显式列出同时让该 RUN 文本变化，避免 GHA 层缓存复用旧 apt 层使镜像停留在 u4
 RUN apt-get update \
     && apt-get upgrade -y --no-install-recommends \
     && apt-get install -y --no-install-recommends \
@@ -27,7 +30,7 @@ RUN apt-get update \
     && apt-get update \
     && apt-get install -y --no-install-recommends google-chrome-stable \
     && apt-get upgrade -y --no-install-recommends \
-    && apt-get install -y --only-upgrade xvfb xserver-common \
+    && apt-get install -y --only-upgrade xvfb xserver-common libtiff6 \
     && rm -rf /var/lib/apt/lists/*
 
 # 持久化 Chrome 用户数据（续期状态文件默认也写在此目录，便于同卷持久化）
