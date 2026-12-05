@@ -6,7 +6,7 @@
 
 | 日期 | 变更内容 |
 |------|----------|
-| 2026-12-05 | 依赖安全 overrides 迁移至 `pnpm-workspace.yaml`：pnpm v12 不再读取 `package.json` 的 `pnpm` 字段（PR #48 因此丢弃 4 个 override，deepmerge 落入 CVE-2026-93753 范围）；实测 pnpm 12 只认 workspace 文件、pnpm 10 两处并存时 package.json 优先，故收敛单一来源；旧锁在 pnpm 10 下重新解析字节不变（633 用例全绿） |
+| 2026-12-05 | 依赖安全 overrides 迁移至 `pnpm-workspace.yaml`：pnpm v12 不再读取 `package.json` 的 `pnpm` 字段（PR #48 因此丢弃 4 个 override，deepmerge 落入 CVE-2026-93753 范围）；实测 pnpm 12 只认 workspace 文件、pnpm 10 两处并存时 package.json 优先，故收敛单一来源；旧锁在 pnpm 10 下重新解析字节不变；Dockerfile 同步 COPY 该文件（缺失会导致容器内 `ERR_PNPM_LOCKFILE_CONFIG_MISMATCH`）（633 用例全绿） |
 | 2026-12-05 | CI 修复：镜像 Trivy 门禁 libtiff6 HIGH×2（CVE-2026-12912 / CVE-2026-52490）——修复版 `4.5.0-6+deb12u5` 已在 bookworm-security，失败根因是 GHA 构建缓存复用旧 apt 层导致镜像停在 u4；Dockerfile 末尾 `apt-get install --only-upgrade` 追加 `libtiff6`（显式拉起 + 击穿层缓存） |
 | 2026-12-05 | 定时随机延时加两道安全钳制：① 硬上限 120 分钟（12h 续期窗口内最后一次触发 20:27 延时 120 分钟后仍留 ~1.5h 重试余量，超过则收紧并告警）；② 不超过下一次调度触发（等间隔 `*/N` 可解析，预留 5 分钟保护带；非等间隔如每日固定时刻不套用），防止延时越过下次触发导致 run 反序/重叠；新增 4 用例 |
 | 2026-12-03 | 定时续期检查新增随机抖动：cron 触发后随机等待 0–`RENEW_DELAY_MAX_MINUTES`（默认 30）分钟再访问，降低固定时刻行为特征；容器启动首次检查与手动 `--once` 传 `--no-delay` 跳过；新增 env-whitelist 例外与环境变量文档，cron-run 延时逻辑纳入测试 |
