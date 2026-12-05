@@ -9,8 +9,10 @@
 #   - brace-expansion 1.x：CVE-2026-102276/102277/102278（保持 CommonJS 与 minimatch@3 兼容）
 #   - deepmerge：CVE-2026-93753（prototype poisoning）
 #   - @puppeteer/browsers / nanoid：传递依赖安全锁定
+#   - cross-spawn：GHSA-w3gc-668g-rf8f / GHSA-m6qr-m48x-3xhh（Windows 参数注入，dev 链 eslint）
 overrides:
   brace-expansion: 1.1.21
   '@puppeteer/browsers': 3.2.6
   nanoid: 6.0.2
   deepmerge: 4.1.2
+  cross-spawn: 7.1.1
