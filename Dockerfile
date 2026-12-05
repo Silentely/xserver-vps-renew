@@ -42,7 +42,9 @@ WORKDIR /app
 # pnpm 仅构建期工具：安装完成后整体移除（含 corepack/pnpm/yarn，node 基础镜像自带的
 # 包管理器全部清掉），消除捆绑运行期依赖的 CVE 打地鼠（picomatch/sigstore/tar 皆源于此）；
 # 运行时仅需 node（entrypoint 直接执行 node 主脚本）
-COPY package.json pnpm-lock.yaml ./
+# pnpm-workspace.yaml 必须一并复制：安全 overrides 已迁移到该文件，
+# 缺失会让 pnpm 10 在容器内以空 overrides 校验锁文件，触发 ERR_PNPM_LOCKFILE_CONFIG_MISMATCH
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml ./
 RUN corepack enable \
     && pnpm install --frozen-lockfile --prod \
     && pnpm store prune \
