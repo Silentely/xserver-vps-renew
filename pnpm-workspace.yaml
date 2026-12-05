@@ -1,0 +1,16 @@
+# pnpm 工作区/全局配置单一来源
+#
+# pnpm v12 起不再读取 package.json 的 `pnpm` 字段（含 overrides），
+# 统一收敛到本文件；pnpm 10 也已支持从这里读取 overrides。
+# 注：两处并存时 pnpm 10 让 package.json 优先、pnpm 12 只看本文件，
+# 会造成「看版本决定谁生效」的歧义，故 overrides 仅保留在此处。
+#
+# 各项为安全回补锁定，升级前请先确认对应 CVE 已修复且不破坏兼容性：
+#   - brace-expansion 1.x：CVE-2026-102276/102277/102278（保持 CommonJS 与 minimatch@3 兼容）
+#   - deepmerge：CVE-2026-93753（prototype poisoning）
+#   - @puppeteer/browsers / nanoid：传递依赖安全锁定
+overrides:
+  brace-expansion: 1.1.21
+  '@puppeteer/browsers': 3.2.6
+  nanoid: 6.0.2
+  deepmerge: 4.1.2
