@@ -53,6 +53,17 @@ describe('依赖安全回归', () => {
     expect(overridesBlock[1]).toContain('deepmerge: 4.1.2');
     expect(overridesBlock[1]).toContain('nanoid: 6.0.2');
     expect(overridesBlock[1]).toContain("'@puppeteer/browsers': 3.2.6");
+    expect(overridesBlock[1]).toContain('cross-spawn: 7.1.1');
+  });
+
+  it('cross-spawn 固定在 Windows 参数注入修复版（GHSA-w3gc-668g-rf8f / GHSA-m6qr-m48x-3xhh）', () => {
+    const lockfile = readFileSync(join(REPO_ROOT, 'pnpm-lock.yaml'), 'utf8');
+    const lockedVersions = [...lockfile.matchAll(/^ {2}'?cross-spawn@([^():\s]+)(?:\([^)]*\))?'?:/gm)].map(
+      (match) => match[1],
+    );
+
+    expect(lockedVersions.length).toBeGreaterThan(0);
+    expect(lockedVersions.every((version) => version === '7.1.1')).toBe(true);
   });
 
   it('Renovate 不会覆盖 deepmerge 的安全版本锁定', () => {

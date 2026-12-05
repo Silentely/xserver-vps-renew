@@ -1,0 +1,16 @@
+# Dependabot 仅保留安全更新：版本更新由 Renovate 统一管理（见 renovate.json）。
+#
+# open-pull-requests-limit: 0 关闭版本更新 PR（安全更新不受此上限影响），
+# 避免与 Renovate 重复开 PR；安全更新仍会针对未修复告警自动运行。
+version: 2
+updates:
+  - package-ecosystem: 'npm'
+    directory: '/'
+    schedule:
+      interval: 'monthly'
+    open-pull-requests-limit: 0
+    ignore:
+      # glob 7.2.3 来自 rimraf@3（puppeteer-extra-plugin-user-data-dir 的生产依赖链）。
+      # 修复版 14.0.6 与 rimraf 3 的 glob 回调 API 不兼容，无法在不破坏运行时的前提下升级；
+      # 该公告仅影响「root/cwd 含花括号时的绝对 ignore 模式」，本项目不触发。
+      - dependency-name: 'glob'

@@ -37,6 +37,13 @@
       "enabled": false
     },
     {
+      "description": "锁定 @puppeteer/browsers 于无 extract-zip 的 3.x 安全回补版，避免 Renovate 改动 override",
+      "matchPackageNames": [
+        "@puppeteer/browsers"
+      ],
+      "enabled": false
+    },
+    {
       "description": "暂不升级 eslint 至 v10，等待 eslint-plugin-import 等生态插件支持",
       "matchPackageNames": [
         "eslint",
