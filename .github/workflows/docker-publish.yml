@@ -3,6 +3,13 @@ name: Build and Push Docker Image
 on:
   push:
     branches: [main]
+    paths-ignore:
+      - README.md
+      - AGENTS.md
+      - CHANGELOG.md
+      - LICENSE
+      - 'docs/**'
+      - 'screenshots/**'
   workflow_dispatch:
 
 env:
@@ -11,11 +18,14 @@ env:
 
 jobs:
   build-and-push:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    concurrency:
+      group: xserver-image-promotion
+      queue: max
     permissions:
       contents: read
       packages: write
-      actions: write
 
     steps:
       - name: Prepare image name (lowercase)
@@ -33,6 +43,7 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
@@ -65,22 +76,21 @@ jobs:
 
       - name: Shellcheck static analysis
         run: |
-          sudo apt-get update -qq && sudo apt-get install -qq -y shellcheck
+          if ! command -v shellcheck >/dev/null; then
+            sudo apt-get update -qq && sudo apt-get install -qq -y shellcheck
+          fi
           shellcheck -S warning entrypoint.sh diagnostics.sh
-
-      - name: Run unit tests
-        run: pnpm test
 
       - name: Run tests with coverage gate
         run: pnpm run test:coverage
 
-      - name: Build and push
+      - name: Build by digest
         id: build
         uses: docker/build-push-action@v7
         with:
           context: .
-          push: true
-          tags: ${{ steps.meta.outputs.tags }}
+          platforms: linux/amd64
+          outputs: type=image,name=${{ env.REGISTRY }}/${{ steps.prep.outputs.image_name }},push-by-digest=true,name-canonical=true,push=true
           labels: ${{ steps.meta.outputs.labels }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
@@ -95,57 +105,28 @@ jobs:
       - name: Scan image for vulnerabilities
         uses: aquasecurity/trivy-action@v0.36.0
         with:
-          image-ref: ${{ env.REGISTRY }}/${{ steps.prep.outputs.image_name }}:latest
+          image-ref: ${{ env.REGISTRY }}/${{ steps.prep.outputs.image_name }}@${{ steps.build.outputs.digest }}
           severity: CRITICAL,HIGH
           exit-code: 1
           ignore-unfixed: true
 
-      - name: Cleanup old workflow runs (retain 5 days)
-        if: always()
+      - name: Promote the smoke-tested and scanned image
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          IMAGE: ${{ env.REGISTRY }}/${{ steps.prep.outputs.image_name }}
+          DIGEST: ${{ steps.build.outputs.digest }}
+          TAGS: ${{ steps.meta.outputs.tags }}
         run: |
-          set -euo pipefail
-          if ! command -v jq >/dev/null 2>&1; then
-            sudo apt-get update -y && sudo apt-get install -y jq
-          fi
-          repo="$GITHUB_REPOSITORY"
-          base="https://api.github.com/repos/$repo"
-          cutoff=$(( $(date +%s) - 5*24*3600 ))
-          echo "Looking for completed workflow runs older than 5 days (cutoff timestamp: $cutoff)..."
-
-          ids=()
-          page=1
-          while :; do
-            runs=$(curl -sS -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$base/actions/runs?per_page=100&page=$page")
-            count=$(echo "$runs" | jq -r '.workflow_runs | length // 0')
-            [ "$count" -gt 0 ] || break
-
-            matched=$(echo "$runs" | jq -r \
-              --argjson cutoff "$cutoff" \
-              '.workflow_runs[] | select(.status=="completed") | select((.created_at | fromdateiso8601) < $cutoff) | .id')
-
-            for id in $matched; do
-              [ -n "$id" ] && ids+=("$id")
-            done
-
-            page=$((page+1))
-          done
-
-          echo "Found ${#ids[@]} workflow runs to delete."
-
-          fail_count=0
-          for id in "${ids[@]}"; do
-            echo -n "Deleting run $id... "
-            code=$(curl -sS -X DELETE -H "Authorization: Bearer $GH_TOKEN" -H "Accept: application/vnd.github+json" "$base/actions/runs/$id" -o /dev/null -w "%{http_code}")
-            if [ "$code" = "204" ] || [ "$code" = "404" ]; then
-              echo "deleted ($code)."
-            else
-              echo "failed with HTTP $code!" >&2
-              fail_count=$((fail_count+1))
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          if [[ "$GITHUB_REF" == refs/heads/main ]]; then
+            current=$(git ls-remote --exit-code origin refs/heads/main)
+            if [[ "${current%%$'\t'*}" != "$GITHUB_SHA" ]]; then
+              echo "::notice::A newer commit is already the branch head"
+              exit 0
             fi
-          done
-
-          if [ "$fail_count" -gt 0 ]; then
-            echo "Warning: $fail_count runs failed to delete." >&2
           fi
+          args=()
+          while IFS= read -r tag; do
+            [[ -n "$tag" ]] && args+=(--tag "$tag")
+          done <<< "$TAGS"
+          test "${#args[@]}" -gt 0
+          docker buildx imagetools create --prefer-index=false "${args[@]}" "$IMAGE@$DIGEST"
