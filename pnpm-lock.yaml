@@ -199,8 +199,8 @@ importers:
         specifier: ^2.11.2
         version: 2.11.2(puppeteer-extra@3.3.6(supports-color@7.2.0))(supports-color@7.2.0)
       rebrowser-puppeteer-core:
-        specifier: ^25.0.0
-        version: 25.16.0
+        specifier: ^26.0.0
+        version: 26.3.0
     devDependencies:
       '@eslint/js':
         specifier: ^9.39.5
@@ -673,8 +673,8 @@ packages:
     resolution: {integrity: sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ==}
     engines: {node: '>=8'}
 
-  devtools-protocol@0.0.1704951:
-    resolution: {integrity: sha512-GQhQOs9u/Mvm1zMtJIH872JS4AskuZdUSsPNPk4ChahtWAUqgz6atEtIsMt+nO7MqF1Ic4HxII/k8Cu36JivNg==}
+  devtools-protocol@0.0.1756183:
+    resolution: {integrity: sha512-ZRO5szxXXxeeNmZUfcbfsOan1hXrnluXbFxyYUDUeXrEGn1uUEgMueLfqzOPgWHHiMj0/j67OufnzNY366ccpQ==}
 
   doctrine@2.1.0:
     resolution: {integrity: sha512-35mSku4ZXK0vfCuHEDAwt55dg2jNajHZ1odvF+8SSr82EsZY4QmXfuWso8oEd8zRhVObSN18aM0CjSdoBX7zIw==}
@@ -1490,8 +1490,8 @@ packages:
       puppeteer-core:
         optional: true
 
-  rebrowser-puppeteer-core@25.16.0:
-    resolution: {integrity: sha512-qEi/ikiDwhNbLldn1fQt9faIuoxOWPe+SPsqsKL9HP/Gfxh86UQlBgMpCQhhnZv328CQqFGkUxd55Ket1EqvEQ==}
+  rebrowser-puppeteer-core@26.3.0:
+    resolution: {integrity: sha512-/CTy96bNLkCpnYdayd6PViFEqxudzmonaJPRLNH07iXFlG+OV+501slNTSaq4sAYS7hRPVONooHWo5Q+NwPt4Q==}
     engines: {node: '>=22.12.0'}
 
   reflect.getprototypeof@1.0.10:
@@ -1777,8 +1777,8 @@ packages:
       jsdom:
         optional: true
 
-  webdriver-bidi-protocol@1.0.1:
-    resolution: {integrity: sha512-WXWs/aXF2a6Al1Z2/V/7Gp2oPZOAAmHjJOTmv4KCXRJ122IMj3tSSMc6a4q3K4QOmhQbse/Ahr+oTVJOU2dUiw==}
+  webdriver-bidi-protocol@1.0.2:
+    resolution: {integrity: sha512-nghazPI+J5RrLZ+qb6vMjC6l1/tnwqr2muVEax4Ufd6eIdcjeqNnhLsAxTG9s+7Zf4umgf0DrEwDC8CoU91nAA==}
 
   which-boxed-primitive@1.1.1:
     resolution: {integrity: sha512-TbX3mj8n0odCBFVlY8AxkqcHASw3L60jIuF8jFP78az3C2YhmGvqbHBpAjTRH2/xqYunrJ9g1jSyjCjpoWzIAA==}
@@ -2169,9 +2169,9 @@ snapshots:
       ansi-styles: 4.3.0
       supports-color: 7.2.0
 
-  chromium-bidi@157.0.8090-0(devtools-protocol@0.0.1704951):
+  chromium-bidi@157.0.8090-0(devtools-protocol@0.0.1756183):
     dependencies:
-      devtools-protocol: 0.0.1704951
+      devtools-protocol: 0.0.1756183
       mitt: 3.0.1
       zod: 4.6.7
 
@@ -2251,7 +2251,7 @@ snapshots:
 
   detect-libc@2.1.2: {}
 
-  devtools-protocol@0.0.1704951: {}
+  devtools-protocol@0.0.1756183: {}
 
   doctrine@2.1.0:
     dependencies:
@@ -3107,13 +3107,13 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
-  rebrowser-puppeteer-core@25.16.0:
+  rebrowser-puppeteer-core@26.3.0:
     dependencies:
       '@puppeteer/browsers': 3.2.6
-      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1704951)
-      devtools-protocol: 0.0.1704951
+      chromium-bidi: 157.0.8090-0(devtools-protocol@0.0.1756183)
+      devtools-protocol: 0.0.1756183
       typed-query-selector: 2.12.4
-      webdriver-bidi-protocol: 1.0.1
+      webdriver-bidi-protocol: 1.0.2
       ws: 8.23.1
     transitivePeerDependencies:
       - bufferutil
@@ -3427,7 +3427,7 @@ snapshots:
     transitivePeerDependencies:
       - msw
 
-  webdriver-bidi-protocol@1.0.1: {}
+  webdriver-bidi-protocol@1.0.2: {}
 
   which-boxed-primitive@1.1.1:
     dependencies:
